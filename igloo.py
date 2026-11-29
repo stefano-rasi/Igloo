@@ -334,7 +334,7 @@ class Igloo:
         )
 
 WOOD = 'hsl(30, 25%, 40%)'
-SNOW = 'hsl(200, 30%, 92%)'
+SNOW = 'hsl(200, 50%, 95%)'
 
 def flip(solids):
     return [solid.rotate((0, 0, 0), (0, 0, 1), 180) for solid in solids]
