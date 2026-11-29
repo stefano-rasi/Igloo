@@ -14,15 +14,15 @@ class Igloo:
 
     TURN_COUNT = 6
 
-    KEY_LENGTH = 14
+    KEY_LENGTH = 10
 
     RAMP_START = 0.3
 
     FRAME_WIDTH = 4
 
     DOOR_ANGLE = math.pi
-    DOOR_WIDTH = 16
-    DOOR_HEIGHT = 20
+    DOOR_WIDTH = 18
+    DOOR_HEIGHT = 22
 
     BLOCK_LENGTH = 18
 
@@ -43,9 +43,9 @@ class Igloo:
     CENTERING_WALL = 3
     CENTERING_CLEARANCE = 0.3
 
-    TUNNEL_LENGTH = 21
+    TUNNEL_LENGTH = 15
     TUNNEL_COURSE_COUNT = 1
-    TUNNEL_BLOCK_LENGTH = 14
+    TUNNEL_BLOCK_LENGTH = 10
 
     def __init__(self):
         self.radius = self.DIAMETER/2
@@ -53,11 +53,12 @@ class Igloo:
         self.lengths = self.arc_lengths()
         self.length = self.lengths[-1]
 
-        self.course_length = (self.length - self.KEY_LENGTH)/(self.TURN_COUNT - 1 + self.RAMP_START)
+        self.course_length = (self.length - self.KEY_LENGTH)/(self.TURN_COUNT - 0.5 + self.RAMP_START)
         self.ramp_length = self.RAMP_START*self.course_length
 
         self.spiral_angle = 2*math.pi*self.TURN_COUNT
-        self.key_start = self.spiral(self.spiral_angle - 2*math.pi)
+        self.last_turn = self.spiral_angle - 2*math.pi
+        self.key_start = self.spiral(self.last_turn) + self.course_length/2
 
     def ellipse(self, parameter):
         return (self.radius*math.cos(parameter), self.HEIGHT*math.sin(parameter))
@@ -102,6 +103,9 @@ class Igloo:
 
     def spiral(self, angle):
         return self.ramp_length + self.course_length*angle/(2*math.pi)
+
+    def top(self, angle):
+        return (self.key_start if angle > self.last_turn else self.spiral(angle)) - self.BLOCK_GAP/2
 
     def bed(self, angle):
         return -self.CUT_MARGIN if angle < 2*math.pi else self.spiral(angle - 2*math.pi) + self.BLOCK_GAP/2
@@ -188,12 +192,10 @@ class Igloo:
 
             joints += [2*math.pi*turn + offset + index*step for index in range(count)]
 
-        return sorted(set(joints + [self.spiral_angle]))
+        return sorted(set(joints + [self.last_turn, self.spiral_angle]))
 
     def block(self, start, end):
-        top = self.spiral(end) - self.BLOCK_GAP/2
-
-        radius, _ = self.profile(top, -self.WALL_THICKNESS/2)
+        radius, _ = self.profile(self.top(end), -self.WALL_THICKNESS/2)
 
         margin = self.BLOCK_GAP/2/radius
 
@@ -201,7 +203,7 @@ class Igloo:
             start + margin,
             end - margin,
             self.bed,
-            lambda angle: self.spiral(angle) - self.BLOCK_GAP/2,
+            self.top,
             -self.WALL_THICKNESS/2,
             self.WALL_THICKNESS/2
         )
@@ -223,23 +225,7 @@ class Igloo:
         inner = -self.WALL_THICKNESS/2
         outer = self.WALL_THICKNESS/2
 
-        cap = self.revolve(self.key_start, inner, outer, self.PROFILE_SAMPLES)
-
-        start = self.spiral_angle - 2*math.pi
-
-        for half in range(2):
-            cutter = self.loft(
-                start + half*math.pi,
-                start + (half + 1)*math.pi,
-                lambda angle: self.key_start - self.CUT_MARGIN,
-                lambda angle: self.spiral(angle) + self.BLOCK_GAP/2,
-                inner - self.CUT_MARGIN,
-                outer + self.CUT_MARGIN
-            )
-
-            cap = cap.cut(cutter)
-
-        return cap
+        return self.revolve(self.key_start + self.BLOCK_GAP/2, inner, outer, self.PROFILE_SAMPLES)
 
     def opening(self, start, end):
         return self.door_prism(0, -self.CUT_MARGIN, start, end)
@@ -360,4 +346,4 @@ show_object(flip([igloo.key()]), SNOW)
 show_object(flip([igloo.frame()]), SNOW)
 show_object(flip(igloo.tunnel_walls()), SNOW)
 show_object(flip(igloo.vault()), SNOW)
-show_object(flip([igloo.centering()]), WOOD, 0.5)
+show_object(flip([igloo.centering()]), WOOD, 0.8)
