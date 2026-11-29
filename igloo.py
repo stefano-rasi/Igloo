@@ -1,9 +1,10 @@
 import math
+import bisect
 
 import cadquery as cq
 
 class Igloo:
-    HEIGHT = 52
+    HEIGHT = 46
 
     DIAMETER = 86
 
@@ -21,6 +22,8 @@ class Igloo:
 
     SECTION_STEP = math.radians(10)
 
+    PROFILE_STEPS = 1000
+
     WALL_THICKNESS = 6
 
     MIN_BLOCK_COUNT = 4
@@ -30,9 +33,8 @@ class Igloo:
     def __init__(self):
         self.radius = self.DIAMETER/2
 
-        self.catenary = self.solve_catenary()
-
-        self.length = self.catenary*math.sinh(self.radius/self.catenary)
+        self.lengths = self.arc_lengths()
+        self.length = self.lengths[-1]
 
         self.course_length = (self.length - self.KEY_LENGTH)/(self.TURN_COUNT - 1 + self.RAMP_START)
         self.ramp_length = self.RAMP_START*self.course_length
@@ -40,30 +42,41 @@ class Igloo:
         self.spiral_angle = 2*math.pi*self.TURN_COUNT
         self.key_start = self.spiral(self.spiral_angle - 2*math.pi)
 
-    def solve_catenary(self):
-        low, high = 1, 1000
+    def ellipse(self, parameter):
+        return (self.radius*math.cos(parameter), self.HEIGHT*math.sin(parameter))
 
-        for _ in range(100):
-            middle = (low + high)/2
+    def arc_lengths(self):
+        lengths = [0]
 
-            if middle*(math.cosh(self.radius/middle) - 1) > self.HEIGHT:
-                low = middle
-            else:
-                high = middle
+        for index in range(self.PROFILE_STEPS):
+            start = self.ellipse(math.pi/2*index/self.PROFILE_STEPS)
+            end = self.ellipse(math.pi/2*(index + 1)/self.PROFILE_STEPS)
 
-        return (low + high)/2
+            lengths.append(lengths[-1] + math.dist(start, end))
+
+        return lengths
+
+    def parameter(self, length):
+        index = min(bisect.bisect(self.lengths, length), self.PROFILE_STEPS) - 1
+
+        fraction = (length - self.lengths[index])/(self.lengths[index + 1] - self.lengths[index])
+
+        return math.pi/2*(index + fraction)/self.PROFILE_STEPS
 
     def profile(self, length, offset):
-        a = self.catenary
-        u = self.length - length
+        if length < 0:
+            return (self.radius + offset, length)
 
-        root = math.sqrt(a*a + u*u)
+        parameter = self.parameter(length)
 
-        radius = a*math.asinh(u/a)
+        radius, height = self.ellipse(parameter)
 
-        height = a*math.cosh(self.radius/a) - root
+        normal_radius = self.HEIGHT*math.cos(parameter)
+        normal_height = self.radius*math.sin(parameter)
 
-        return (radius + offset*u/root, height + offset*a/root)
+        norm = math.hypot(normal_radius, normal_height)
+
+        return (radius + offset*normal_radius/norm, height + offset*normal_height/norm)
 
     def point(self, angle, length, offset):
         radius, height = self.profile(length, offset)
@@ -177,10 +190,9 @@ class Igloo:
 
         return cap
 
-ICE = 'hsl(195, 60%, 75%)'
 SNOW = 'hsl(200, 30%, 92%)'
 
 igloo = Igloo()
 
 show_object(igloo.blocks(), SNOW)
-show_object(igloo.key(), ICE)
+show_object(igloo.key(), SNOW)
